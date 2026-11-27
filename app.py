@@ -19,6 +19,8 @@ import tempfile
 import unicodedata
 import mimetypes
 import secrets
+import datetime
+from werkzeug.utils import secure_filename
 
 
 app = Flask(__name__)
@@ -133,6 +135,17 @@ def get_stats():
 UPLOADS_PATH = '/home/pedro/Desktop/proyectos/zulo/uploads'
 os.makedirs(UPLOADS_PATH, exist_ok=True)
 
+
+EXT_PERMITIDAS = {'txt', 'csv', 'py', 'png', 'jpg', 'jpeg'}
+EXT_IMAGEN     = {'png', 'jpg', 'jpeg'}
+
+# Límite de subida
+app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024  # 16 MB
+
+@app.errorhandler(413)
+def archivo_demasiado_grande(e):
+    return jsonify({'error': 'Archivo demasiado grande (máx. 16 MB).'}), 413
+
 # --- Rutas ---
 
 @app.route('/robots.txt')
@@ -158,8 +171,34 @@ def metricas():
 
 @app.route('/datos')
 def datos():
-    archivos = Archivo.query.order_by(Archivo.timestamp.desc()).all()
-    return render_template('datos.html', archivos=archivos)
+    q     = request.args.get('q', '').strip()
+    desde = request.args.get('desde', '').strip()
+    hasta = request.args.get('hasta', '').strip()
+
+    consulta = Archivo.query
+
+    if q:
+        patron = f'%{q}%'
+        consulta = consulta.filter(db.or_(
+            Archivo.titulo.ilike(patron),
+            Archivo.autor.ilike(patron),
+            Archivo.nombre_fichero.ilike(patron)
+        ))
+
+    try:
+        if desde:
+            ts = int(datetime.datetime.strptime(desde, '%Y-%m-%d').timestamp())
+            consulta = consulta.filter(Archivo.timestamp >= ts)
+        if hasta:
+            # +1 día para que "hasta" incluya el día entero
+            ts = int(datetime.datetime.strptime(hasta, '%Y-%m-%d').timestamp()) + 86400
+            consulta = consulta.filter(Archivo.timestamp < ts)
+    except ValueError:
+        pass  # fecha mal formada: se ignora el filtro
+
+    archivos = consulta.order_by(Archivo.timestamp.desc()).all()
+    return render_template('datos.html', archivos=archivos,
+                           q=q, desde=desde, hasta=hasta)
 
 @app.route('/datos/subir', methods=['POST'])
 def datos_subir():
@@ -170,11 +209,12 @@ def datos_subir():
     if not titulo or not autor or not fichero:
         return jsonify({'error': 'Faltan campos.'}), 400
 
-    ext = fichero.filename.rsplit('.', 1)[-1].lower()
-    if ext not in ('txt', 'csv', 'py'):
-        return jsonify({'error': 'Formato no permitido. Solo txt, csv y py.'}), 400
+    original = secure_filename(fichero.filename or '')
+    ext = original.rsplit('.', 1)[-1].lower() if '.' in original else ''
+    if ext not in EXT_PERMITIDAS:
+        return jsonify({'error': 'Formato no permitido. Solo txt, csv, py, png y jpg/jpeg.'}), 400
 
-    nombre_seguro = f"{int(time.time())}_{fichero.filename.replace(' ', '_')}"
+    nombre_seguro = f"{int(time.time())}_{original}"
     fichero.save(os.path.join(UPLOADS_PATH, nombre_seguro))
 
     db.session.add(Archivo(
@@ -184,6 +224,14 @@ def datos_subir():
     ))
     db.session.commit()
     return jsonify({'ok': True})
+
+@app.route('/datos/ver/<int:archivo_id>')
+def datos_ver(archivo_id):
+    archivo = Archivo.query.get_or_404(archivo_id)
+    if archivo.tipo not in EXT_IMAGEN:
+        abort(404)
+    mime = 'image/png' if archivo.tipo == 'png' else 'image/jpeg'
+    return send_file(os.path.join(UPLOADS_PATH, archivo.nombre_fichero), mimetype=mime)
 
 @app.route('/datos/crear_csv', methods=['POST'])
 def datos_crear_csv():
