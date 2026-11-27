@@ -18,18 +18,42 @@
 
 <!-- ── Panel: lista de archivos ──────────────────────────────────────── -->
 <div id="panel-archivos">
+
+    <form method="GET" action="/datos" class="buscador">
+        <input type="text" name="q" value="{{ q or '' }}"
+               placeholder="Buscar por título, autor o nombre de archivo">
+        <label>Desde <input type="date" name="desde" value="{{ desde or '' }}"></label>
+        <label>Hasta <input type="date" name="hasta" value="{{ hasta or '' }}"></label>
+        <button type="submit" class="btn-accion">🔍 Buscar</button>
+        {% if q or desde or hasta %}
+        <a href="/datos" style="color:#8b949e; font-size:0.82rem;">Limpiar</a>
+        {% endif %}
+    </form>
+
+    {% if q or desde or hasta %}
+    <p style="color:#8b949e; font-size:0.82rem; margin-bottom:1rem;">
+        {{ archivos|length }} resultado{{ 's' if archivos|length != 1 }}
+    </p>
+    {% endif %}
+
     {% if archivos %}
     <div style="display:flex; flex-direction:column; gap:0.75rem;">
         {% for a in archivos %}
         <div style="background:#161b22; border:1px solid #30363d; border-radius:8px;
                     padding:1rem 1.2rem; display:flex; align-items:center; gap:1rem; flex-wrap:wrap;">
 
-            <!-- Icono -->
-            <span style="font-size:1.5rem;">
-                {% if a.tipo == 'csv' %}📊
-                {% elif a.tipo == 'py' %}🐍
-                {% else %}📄{% endif %}
-            </span>
+            <!-- Icono / miniatura -->
+            {% if a.tipo in ['png', 'jpg', 'jpeg'] %}
+                <a href="/datos/ver/{{ a.id }}" target="_blank">
+                    <img src="/datos/ver/{{ a.id }}" alt="{{ a.titulo }}" loading="lazy"
+                         style="width:56px; height:56px; object-fit:cover; border-radius:6px;
+                                border:1px solid #30363d; display:block;">
+                </a>
+            {% else %}
+                <span style="font-size:1.5rem;">
+                    {% if a.tipo == 'csv' %}📊{% elif a.tipo == 'py' %}🐍{% else %}📄{% endif %}
+                </span>
+            {% endif %}
 
             <!-- Info -->
             <div style="flex:1; min-width:0;">
@@ -65,7 +89,10 @@
         {% endfor %}
     </div>
     {% else %}
-    <p style="color:#8b949e;">Todavía no hay archivos subidos.</p>
+    <p style="color:#8b949e;">
+        {% if q or desde or hasta %}Ningún archivo coincide con la búsqueda.
+        {% else %}Todavía no hay archivos subidos.{% endif %}
+    </p>
     {% endif %}
 </div>
 
@@ -80,8 +107,8 @@
         <input type="text" id="sub-autor" placeholder="Tu nombre">
     </div>
     <div class="campo">
-        <label>Archivo (.txt, .csv, .py)</label>
-        <input type="file" id="sub-fichero" accept=".txt,.csv,.py"
+        <label>Archivo (.txt, .csv, .py, .png, .jpg)</label>
+        <input type="file" id="sub-fichero" accept=".txt,.csv,.py,.png,.jpg,.jpeg"
                style="color:#c9d1d9; font-family:monospace; font-size:0.88rem;">
     </div>
     <button class="btn-accion" onclick="subirArchivo()">⬆ Subir</button>
@@ -168,6 +195,23 @@
 }
 #csv-tabla td input:focus { background: #161b22; }
 #csv-tabla td.cabecera input { color: #58a6ff; font-weight: bold; }
+
+/* Buscador */
+.buscador {
+    display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: flex-end;
+    margin-bottom: 1.5rem;
+}
+.buscador input[type="text"] { flex: 1; min-width: 220px; }
+.buscador label {
+    color: #8b949e; font-size: 0.78rem; display: flex;
+    flex-direction: column; gap: 0.3rem;
+}
+.buscador input {
+    background: #0d1117; border: 1px solid #30363d; border-radius: 6px;
+    padding: 0.5rem 0.7rem; color: #c9d1d9; font-family: monospace;
+    font-size: 0.88rem; outline: none; color-scheme: dark;
+}
+.buscador input:focus { border-color: #58a6ff; }
 </style>
 
 <!-- ── JavaScript ─────────────────────────────────────────────────────── -->
