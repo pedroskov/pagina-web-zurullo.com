@@ -387,6 +387,46 @@ def satimg(subpath=''):
         carpetas=carpetas, imagenes=imagenes, otros=otros,
         subpath=subpath, migas=migas, calendarios=calendarios, filtro=filtro)
 
+
+SIMULACIONES_PATH = '/home/pedro/Desktop/simulaciones_metereologicas'
+os.makedirs(SIMULACIONES_PATH, exist_ok=True)
+
+def orden_natural(nombre):
+    """Para que imagen2 vaya antes que imagen10"""
+    return [int(t) if t.isdigit() else t.lower() for t in re.split(r'(\d+)', nombre)]
+
+@app.route('/simulaciones')
+@app.route('/simulaciones/<path:subpath>')
+def simulaciones(subpath=''):
+    base = os.path.realpath(SIMULACIONES_PATH)
+    ruta = os.path.realpath(os.path.join(base, subpath))
+
+    # Seguridad: no salirse de la carpeta
+    if ruta != base and not ruta.startswith(base + os.sep):
+        abort(403)
+    if not os.path.exists(ruta):
+        abort(404)
+
+    # Archivo: se muestra en el navegador, sin descargarse
+    if os.path.isfile(ruta):
+        if not ruta.lower().endswith(EXT_IMG):
+            abort(404)
+        return send_file(ruta)
+
+    entradas = os.listdir(ruta)
+    carpetas = sorted([e for e in entradas if os.path.isdir(os.path.join(ruta, e))],
+                      key=orden_natural)
+    imagenes = sorted([e for e in entradas
+                       if os.path.isfile(os.path.join(ruta, e)) and e.lower().endswith(EXT_IMG)],
+                      key=orden_natural)
+
+    partes = subpath.split('/') if subpath else []
+    migas = [{'nombre': p, 'url': '/simulaciones/' + '/'.join(partes[:i+1])}
+             for i, p in enumerate(partes)]
+
+    return render_template('simulaciones.html',
+        carpetas=carpetas, imagenes=imagenes, subpath=subpath, migas=migas)
+
 @app.route('/descargador', methods=['GET', 'POST'])
 def youtube():
     if request.method == 'POST':
